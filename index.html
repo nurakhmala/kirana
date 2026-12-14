@@ -2,6 +2,9 @@
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kirana Baby Spa — Kasir</title>
 <link rel="icon" id="fav" href="data:,">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--ink:#1d3b3a;--sage:#5f9a89;--sage2:#dcebe5;--mist:#f1f6f4;--blush:#f6d9d1;--rose:#c9786a;--gold:#b58a35;--line:#dfe8e4;--bg:#f7faf8;--mut:#6b8280}
@@ -108,7 +111,7 @@ S('d1','Aromaterapi Lavender','Tambahan',15000,0),S('d2','Perawatan Rambut Bayi'
 S('e1','Baby Oil','Produk',45000,0),S('e2','Sabun Bayi','Produk',38000,0),S('e3','Bedak Bayi','Produk',25000,0)],
 ther:['Terapis 1','Terapis 2','Terapis 3'],
 set:{name:'Kirana Baby Spa',addr:'Isi alamat di menu Pengaturan',tel:'',tax:0,foot:'Terima kasih sudah mempercayakan si kecil kepada kami.'},tx:[],seq:{}});
-const EMAIL_DOMAIN='@kirana-baby-spa.web.app',MAKS_TX=3000;
+const EMAIL_DOMAIN='@gmail.com',MAKS_TX=3000;
 const W=(p,ms=20000)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),ms))]);
 const sj=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((a,x)=>(a[x]=v[x],a),{}):v);
 let db=DEF();db.tx=[];
@@ -122,8 +125,10 @@ const dt=t=>new Date(t).toLocaleString('id-ID',{day:'numeric',month:'short',year
 const cats=()=>['Semua',...new Set(db.svc.map(s=>s.c))];
 const NAV=[['kasir','Kasir'],['riwayat','Riwayat'],['laporan','Laporan'],['layanan','Layanan'],['setelan','Pengaturan']];
 const LOCK=['layanan','setelan'],PW='Kirana2018';let unlocked=false;
+async function sha(x){if(window.crypto&&crypto.subtle){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('kbs|'+x));return[...new Uint8Array(b)].map(v=>v.toString(16).padStart(2,'0')).join('')}return'p:'+x}
+async function pwOk(x){return db.set.pwHash?(await sha(x))===db.set.pwHash:x===PW}
 function askPw(v){modal(`<h2>Menu terkunci</h2><p class="mut">Masukkan kata sandi untuk membuka menu ini.</p><input id="pw" type="password" placeholder="Kata sandi" autocomplete="off" onkeydown="if(event.key==='Enter')chkPw('${v}')"><button class="pri" onclick="chkPw('${v}')">Buka menu</button><button class="ghost" onclick="closeM()">Batal</button>`);setTimeout(()=>{const e=$('#pw');e&&e.focus()},50)}
-function chkPw(v){if($('#pw').value===PW){unlocked=true;closeM();nav(v)}else{toast('Kata sandi salah');$('#pw').select()}}
+async function chkPw(v){if(await pwOk($('#pw').value)){unlocked=true;closeM();nav(v)}else{toast('Kata sandi salah');$('#pw').select()}}
 function nav(v){if(LOCK.includes(v)&&!unlocked){askPw(v);return}if(!LOCK.includes(v))unlocked=false;view=v;$('#nav').innerHTML=`<div class="brand"><img class="lgi" src="${LG_L}" alt=""><div><b>${esc(db.set.name)}</b><small>Sistem kasir</small></div></div>`+NAV.map(n=>`<button class="${n[0]===v?'on':''}" onclick="nav('${n[0]}')">${n[1]}</button>`).join('')+`<div class="sp"></div><div class="clk" id="clk"></div><button onclick="logout()">Keluar</button>`;
 ({kasir:vKasir,riwayat:vRiwayat,laporan:vLaporan,layanan:vLayanan,setelan:vSetelan})[v]();tick();if(v==='riwayat'||v==='laporan')refreshTx(v);else if(v==='kasir')refreshCfg()}
 const tick=()=>{const e=$('#clk');if(e)e.textContent=new Date().toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long'})};
@@ -181,12 +186,15 @@ function dl(name,txt,type){const a=document.createElement('a');a.href=URL.create
 function csv(){const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
 dl('transaksi-kirana-baby-spa.csv','\ufeff'+[['Nota','Waktu','Orang tua','Bayi','Terapis','Item','Subtotal','Diskon','Pajak','Total','Metode','Status'].join(','),...db.tx.map(x=>[x.id,dt(x.t),x.cu,x.ba,x.th,x.items.map(i=>i.q+'x '+i.n).join('; '),x.sub,x.disc,x.tax,x.total,x.m,x.void?'Batal':'Selesai'].map(q).join(','))].join('\n'),'text/csv')}
 /* ---------- LAPORAN ---------- */
-let per='today',rf='',rt='';
+let per='today',rf='',rt='',LAP=null;
 function vLaporan(){if(per==='range'&&rf&&rt&&rf>rt)[rf,rt]=[rt,rf];const now=new Date(),k0=dk(now),ok=t=>per==='all'||(per==='range'&&(!rf||dk(t)>=rf)&&(!rt||dk(t)<=rt))||(per==='today'&&dk(t)===k0)||(per==='7'&&(+now-t)<7*864e5)||(per==='month'&&new Date(t).getMonth()===now.getMonth()&&new Date(t).getFullYear()===now.getFullYear());
 const l=db.tx.filter(x=>!x.void&&ok(x.t)),sum=a=>a.reduce((s,x)=>s+x.total,0),by=(f)=>{const m={};l.forEach(x=>f(x).forEach(([k,v,r])=>{m[k]=m[k]||{q:0,r:0};m[k].q+=v;m[k].r+=r}));return Object.entries(m).sort((a,b)=>b[1].r-a[1].r)};
 const items=l.reduce((a,x)=>a+x.items.reduce((s,i)=>s+i.q,0),0),days=[...Array(7)].map((_,i)=>{const d=new Date(+now-(6-i)*864e5),k=dk(d);return[d.toLocaleDateString('id-ID',{weekday:'short'}),sum(db.tx.filter(x=>!x.void&&dk(x.t)===k))]}),mx=Math.max(1,...days.map(d=>d[1]));
 const list=(r,u)=>r.length?`<table>${r.slice(0,8).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${v.q}${u}</td><td class="n">${fmt(v.r)}</td></tr>`).join('')}</table>`:'<p class="empty">Belum ada data pada periode ini.</p>';
-$('#v').innerHTML=`<div class="top"><div><h2>Laporan penjualan</h2><p>Pilih periode, atau tentukan rentang tanggal sendiri.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end"><label class="mut" style="font-size:13px;display:grid;gap:3px">Dari tanggal<input type="date" style="width:165px" value="${rf}" onchange="rf=this.value;per='range';vLaporan()"></label><label class="mut" style="font-size:13px;display:grid;gap:3px">Sampai tanggal<input type="date" style="width:165px" value="${rt}" onchange="rt=this.value;per='range';vLaporan()"></label><select style="width:180px" onchange="per=this.value;vLaporan()">${[['today','Hari ini'],['7','7 hari terakhir'],['month','Bulan ini'],['range','Rentang tanggal'],['all','Semua waktu']].map(p=>`<option value="${p[0]}" ${per===p[0]?'selected':''}>${p[1]}</option>`).join('')}</select></div></div>
+const fd=q=>new Date(q+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'});
+LAP={l,sum:sum(l),items,top:by(x=>x.items.map(i=>[i.n,i.q,i.p*i.q])),meth:by(x=>[[x.m,1,x.total]]),ther:by(x=>x.th?[[x.th,1,x.total]]:[]),
+label:({today:'Hari ini, '+fd(k0),'7':'7 hari terakhir',month:'Bulan '+now.toLocaleDateString('id-ID',{month:'long',year:'numeric'}),all:'Semua waktu',range:(rf?fd(rf):'Awal')+' s.d. '+(rt?fd(rt):fd(k0))})[per]};
+$('#v').innerHTML=`<div class="top"><div><h2>Laporan penjualan</h2><p>Pilih periode, atau tentukan rentang tanggal sendiri.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end"><label class="mut" style="font-size:13px;display:grid;gap:3px">Dari tanggal<input type="date" style="width:165px" value="${rf}" onchange="rf=this.value;per='range';vLaporan()"></label><label class="mut" style="font-size:13px;display:grid;gap:3px">Sampai tanggal<input type="date" style="width:165px" value="${rt}" onchange="rt=this.value;per='range';vLaporan()"></label><select style="width:180px" onchange="per=this.value;vLaporan()">${[['today','Hari ini'],['7','7 hari terakhir'],['month','Bulan ini'],['range','Rentang tanggal'],['all','Semua waktu']].map(p=>`<option value="${p[0]}" ${per===p[0]?'selected':''}>${p[1]}</option>`).join('')}</select><button class="pri" style="width:auto" onclick="pdfLaporan()">Unduh PDF</button><button onclick="xlsLaporan()">Unduh Excel</button></div></div>
 <div class="stats"><div class="stat"><small>Pendapatan</small><div>${fmt(sum(l))}</div></div><div class="stat"><small>Jumlah transaksi</small><div>${l.length}</div></div><div class="stat"><small>Rata-rata per transaksi</small><div>${fmt(l.length?sum(l)/l.length:0)}</div></div><div class="stat"><small>Item terjual</small><div>${items}</div></div></div>
 <div class="panel"><h3>Pendapatan 7 hari terakhir</h3><div class="chart">${days.map(d=>`<div><span>${d[1]?Math.round(d[1]/1000)+'rb':''}</span><i style="height:${d[1]/mx*100*.78}%"></i>${d[0]}</div>`).join('')}</div></div>
 <div class="two"><div class="panel"><h3>Layanan terlaris</h3>${list(by(x=>x.items.map(i=>[i.n,i.q,i.p*i.q])),'×')}</div><div class="panel"><h3>Metode pembayaran</h3>${list(by(x=>[[x.m,1,x.total]]),' trx')}</div></div>
@@ -206,13 +214,64 @@ function vSetelan(){const s=db.set;$('#v').innerHTML=`<div class="top"><div><h2>
 <div class="panel"><div class="frm"><label>Nama usaha<input id="s1" value="${esc(s.name)}"></label><label>Alamat<input id="s2" value="${esc(s.addr)}"></label><label>Telepon / WhatsApp<input id="s3" value="${esc(s.tel)}"></label>
 <label>Pajak (%)<span>Isi 0 jika tidak memungut pajak</span><input id="s4" type="number" min="0" max="100" step="0.1" value="${s.tax}"></label><label>Pesan di bawah struk<input id="s5" value="${esc(s.foot)}"></label>
 <label>Daftar terapis<span>Pisahkan dengan koma</span><input id="s6" value="${esc(db.ther.join(', '))}"></label><button class="pri" onclick="saveSet()">Simpan pengaturan</button></div></div>
+<div class="panel"><h3>Keamanan menu</h3><p class="mut" style="margin:6px 0 12px">Kata sandi untuk membuka menu Layanan dan Pengaturan. Tersimpan terenkripsi (hash) dan berlaku di semua perangkat.</p><button onclick="resetPw()">Reset kata sandi</button></div>
 <div class="panel"><h3>Data</h3><p class="mut" style="margin:6px 0 12px">Data tersimpan di Firebase (Firestore) dan tersinkron di semua perangkat yang login. Unduh cadangan secara berkala sebagai arsip tambahan.</p>
-<div style="display:flex;gap:8px;flex-wrap:wrap"><button onclick="dl('cadangan-kirana-baby-spa.json',JSON.stringify(db),'application/json')">Cadangkan data</button><button onclick="$('#rf').click()">Pulihkan dari cadangan</button><input id="rf" type="file" accept=".json" hidden onchange="restore(this.files[0])"><button class="dng" onclick="resetAll()">Reset katalog &amp; pengaturan</button></div></div>`}
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button onclick="cad()">Cadangkan data</button><button onclick="$('#rf').click()">Pulihkan dari cadangan</button><input id="rf" type="file" accept=".json" hidden onchange="restore(this.files[0])"><button class="dng" onclick="resetAll()">Reset katalog &amp; pengaturan</button></div></div>`}
 function saveSet(){Object.assign(db.set,{name:$('#s1').value.trim()||'Kirana Baby Spa',addr:$('#s2').value.trim(),tel:$('#s3').value.trim(),tax:Math.max(0,+$('#s4').value||0),foot:$('#s5').value.trim()});
 db.ther=$('#s6').value.split(',').map(x=>x.trim()).filter(Boolean);save();nav('setelan');toast('Pengaturan tersimpan')}
-function restore(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.svc)throw 0;db.svc=d.svc;db.ther=d.ther||db.ther;db.set={...db.set,...(d.set||{})};save();nav('setelan');toast('Katalog dan pengaturan dipulihkan')}catch(e){toast('Berkas cadangan tidak valid')}};r.readAsText(f)}
-function resetAll(){if(prompt('Katalog layanan dan pengaturan akan dikembalikan ke awal. Riwayat transaksi tidak dihapus. Ketik HAPUS untuk melanjutkan.')!=='HAPUS')return;const d=DEF();db.svc=d.svc;db.ther=d.ther;db.set=d.set;save();clearCart();nav('kasir')}
+function cad(){const o={...db,set:{...db.set}};delete o.set.pwHash;dl('cadangan-kirana-baby-spa.json',JSON.stringify(o),'application/json')}
+function resetPw(){modal(`<h2>Reset kata sandi</h2><p class="mut">Kata sandi ini dipakai untuk membuka menu Layanan dan Pengaturan.</p><div class="frm"><label>Kata sandi saat ini<input id="p0" type="password" autocomplete="off"></label><label>Kata sandi baru<span>Minimal 6 karakter</span><input id="p1" type="password" autocomplete="off"></label><label>Ulangi kata sandi baru<input id="p2" type="password" autocomplete="off" onkeydown="if(event.key==='Enter')savePw()"></label></div><button class="pri" onclick="savePw()">Simpan kata sandi baru</button><button class="ghost" onclick="closeM()">Batal</button>`);setTimeout(()=>{const e=$('#p0');e&&e.focus()},50)}
+async function savePw(){const a=$('#p0').value,b=$('#p1').value,c=$('#p2').value;
+if(!(await pwOk(a)))return toast('Kata sandi saat ini salah');
+if(b.length<6)return toast('Kata sandi baru minimal 6 karakter');
+if(b!==c)return toast('Ulangi kata sandi baru dengan sama persis');
+if(b===a)return toast('Kata sandi baru harus berbeda dari yang lama');
+db.set.pwHash=await sha(b);save();closeM();toast('Kata sandi berhasil diubah')}
+function restore(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.svc)throw 0;db.svc=d.svc;db.ther=d.ther||db.ther;const ds={...(d.set||{})};delete ds.pwHash;db.set={...db.set,...ds};save();nav('setelan');toast('Katalog dan pengaturan dipulihkan')}catch(e){toast('Berkas cadangan tidak valid')}};r.readAsText(f)}
+function resetAll(){if(prompt('Katalog layanan dan pengaturan akan dikembalikan ke awal. Riwayat transaksi tidak dihapus. Ketik HAPUS untuk melanjutkan.')!=='HAPUS')return;const d=DEF(),pw=db.set.pwHash;db.svc=d.svc;db.ther=d.ther;db.set=d.set;if(pw)db.set.pwHash=pw;save();clearCart();nav('kasir')}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeM()});
+function xlsLaporan(){
+if(!LAP)return;
+if(!window.XLSX)return toast('Pustaka Excel belum termuat. Periksa koneksi internet lalu coba lagi.');
+if(!LAP.l.length)return toast('Tidak ada transaksi pada periode ini.');
+const X=window.XLSX,wb=X.utils.book_new(),RP='"Rp"#,##0',s=db.set,n=LAP.l.length;
+const M=v=>({t:'n',v:Math.round(v),z:RP});
+const add=(nama,rows,w)=>{const ws=X.utils.aoa_to_sheet(rows);ws['!cols']=w.map(x=>({wch:x}));X.utils.book_append_sheet(wb,ws,nama)};
+const grp=r=>r.map(([k,v])=>[k,v.q,M(v.r)]);
+add('Ringkasan',[[s.name],['Laporan Penjualan'],['Periode',LAP.label],['Dicetak',dt(Date.now())],[],['Pendapatan',M(LAP.sum)],['Jumlah transaksi',n],['Rata-rata per transaksi',M(LAP.sum/n)],['Item terjual',LAP.items]],[28,36]);
+add('Layanan Terlaris',[['Layanan / produk','Jumlah','Pendapatan'],...grp(LAP.top)],[34,10,18]);
+add('Metode Pembayaran',[['Metode','Transaksi','Pendapatan'],...grp(LAP.meth)],[20,12,18]);
+if(LAP.ther.length)add('Kinerja Terapis',[['Terapis','Transaksi','Pendapatan'],...grp(LAP.ther)],[24,12,18]);
+const r=LAP.l.slice().sort((a,b)=>a.t-b.t);
+add('Rincian Transaksi',[['Nota','Waktu','Orang tua','Bayi','Terapis','Item','Subtotal','Diskon','Pajak','Total','Metode'],
+...r.map(x=>[x.id,dt(x.t),x.cu,x.ba,x.th,x.items.map(i=>i.q+' x '+i.n).join('; '),M(x.sub),M(x.disc),M(x.tax),M(x.total),x.m]),
+['','','','','','','','','Total',{t:'n',v:Math.round(LAP.sum),f:'SUM(J2:J'+(r.length+1)+')',z:RP}]],[16,20,18,16,14,44,14,12,12,14,12]);
+X.writeFile(wb,'laporan-penjualan-'+dk(Date.now())+'.xlsx')}
+function pdfLaporan(){
+if(!LAP)return;
+if(!window.jspdf)return toast('Pustaka PDF belum termuat. Periksa koneksi internet lalu coba lagi.');
+if(!LAP.l.length)return toast('Tidak ada transaksi pada periode ini.');
+const {jsPDF}=window.jspdf,d=new jsPDF({unit:'pt',format:'a4'});
+if(!d.autoTable)return toast('Pustaka tabel PDF belum termuat. Muat ulang halaman.');
+const pw=d.internal.pageSize.getWidth(),ph=d.internal.pageSize.getHeight(),s=db.set,ink=[29,59,58],M=40;
+try{d.addImage(LG_D,'PNG',M,30,48,48)}catch(e){}
+d.setFont('helvetica','bold');d.setFontSize(17);d.setTextColor(...ink);d.text(s.name,M+60,52);
+d.setFont('helvetica','normal');d.setFontSize(9);d.setTextColor(110,110,110);d.text([s.addr,s.tel].filter(Boolean).join('   |   ')||' ',M+60,67);
+d.setDrawColor(...ink);d.setLineWidth(1.2);d.line(M,90,pw-M,90);
+d.setFont('helvetica','bold');d.setFontSize(14);d.setTextColor(...ink);d.text('Laporan Penjualan',M,114);
+d.setFont('helvetica','normal');d.setFontSize(10);d.setTextColor(80,80,80);d.text('Periode: '+LAP.label,M,130);d.text('Dicetak: '+dt(Date.now()),M,144);
+const tbl=(y,head,body,o)=>{d.autoTable({startY:y,head:[head],body,theme:'striped',margin:{left:M,right:M},styles:{fontSize:9,cellPadding:5,textColor:[40,40,40]},headStyles:{fillColor:ink,textColor:255},alternateRowStyles:{fillColor:[241,246,244]},...o,didParseCell:h=>{const c=((o||{}).columnStyles||{})[h.column.index];if(c&&c.halign&&h.section!=='body')h.cell.styles.halign=c.halign}});return d.lastAutoTable.finalY+20};
+const h=(y,t)=>{if(y>ph-120){d.addPage();y=50}d.setFont('helvetica','bold');d.setFontSize(11);d.setTextColor(...ink);d.text(t,M,y);return y+6};
+const R2={1:{halign:'right'},2:{halign:'right'}},rows=a=>a.map(([k,v])=>[k,String(v.q),fmt(v.r)]);
+let y=tbl(162,['Ringkasan','Nilai'],[['Pendapatan',fmt(LAP.sum)],['Jumlah transaksi',String(LAP.l.length)],['Rata-rata per transaksi',fmt(LAP.sum/LAP.l.length)],['Item terjual',String(LAP.items)]],{columnStyles:{1:{halign:'right'}}});
+y=tbl(h(y,'Layanan terlaris'),['Layanan / produk','Jumlah','Pendapatan'],rows(LAP.top),{columnStyles:R2});
+y=tbl(h(y,'Metode pembayaran'),['Metode','Transaksi','Pendapatan'],rows(LAP.meth),{columnStyles:R2});
+if(LAP.ther.length)y=tbl(h(y,'Kinerja terapis'),['Terapis','Transaksi','Pendapatan'],rows(LAP.ther),{columnStyles:R2});
+tbl(h(y,'Rincian transaksi'),['Nota','Waktu','Pelanggan','Metode','Total'],LAP.l.slice().sort((a,b)=>a.t-b.t).map(x=>[x.id,dt(x.t),[x.cu,x.ba].filter(Boolean).join(' / ')||'-',x.m,fmt(x.total)]),
+{foot:[['','','','Total',fmt(LAP.sum)]],footStyles:{fillColor:ink,textColor:255,fontStyle:'bold'},columnStyles:{4:{halign:'right'}}});
+const n=d.internal.getNumberOfPages();
+for(let i=1;i<=n;i++){d.setPage(i);d.setFont('helvetica','normal');d.setFontSize(8);d.setTextColor(130,130,130);d.text(s.name,M,ph-20);d.text('Halaman '+i+' dari '+n,pw-M,ph-20,{align:'right'})}
+d.save('laporan-penjualan-'+dk(Date.now())+'.pdf')}
 async function doLogin(e){e.preventDefault();
 if(!window.fb){$('#le').textContent='Firebase belum siap. Tunggu sebentar atau periksa koneksi internet.';return false}
 const u=$('#lu').value.trim(),p=$('#lp').value;if(!u||!p){$('#le').textContent='Isi pengguna dan kata sandi.';return false}
