@@ -93,7 +93,7 @@ aside.nav{position:fixed;inset:auto 0 0 0;height:auto;flex-direction:row;padding
 <div class="hr"><form class="lc" onsubmit="return doLogin(event)" autocomplete="off"><img class="lgd" data-lg="d" alt=""><h2>Selamat datang</h2><p>Masuk dengan akun kasir untuk memulai shift.</p>
 <label>Pengguna<input id="lu" placeholder="Nama pengguna" autocomplete="off"></label>
 <label>Kata sandi<input id="lp" type="password" placeholder="Kata sandi" autocomplete="off"></label>
-<div class="err" id="le" role="alert"></div><button class="pri" id="lb" type="submit">Masuk ke kasir</button></form></div>
+<div class="err" id="le" role="alert"></div><button class="pri" id="lb" type="submit">Masuk ke kasir</button><p class="mut" style="font-size:12px;text-align:center">Versi 2026.12.17</p></form></div>
 </section>
 <aside class="nav" id="nav"></aside><main id="v"></main>
 <div id="md"><div id="mb"></div></div><div id="toast"></div>
@@ -129,7 +129,7 @@ async function sha(x){if(window.crypto&&crypto.subtle){const b=await crypto.subt
 async function pwOk(x){return db.set.pwHash?(await sha(x))===db.set.pwHash:x===PW}
 function askPw(v){modal(`<h2>Menu terkunci</h2><p class="mut">Masukkan kata sandi untuk membuka menu ini.</p><input id="pw" type="password" placeholder="Kata sandi" autocomplete="off" onkeydown="if(event.key==='Enter')chkPw('${v}')"><button class="pri" onclick="chkPw('${v}')">Buka menu</button><button class="ghost" onclick="closeM()">Batal</button>`);setTimeout(()=>{const e=$('#pw');e&&e.focus()},50)}
 async function chkPw(v){if(await pwOk($('#pw').value)){unlocked=true;closeM();nav(v)}else{toast('Kata sandi salah');$('#pw').select()}}
-function nav(v){if(LOCK.includes(v)&&!unlocked){askPw(v);return}if(!LOCK.includes(v))unlocked=false;view=v;$('#nav').innerHTML=`<div class="brand"><img class="lgi" src="${LG_L}" alt=""><div><b>${esc(db.set.name)}</b><small>Sistem kasir</small></div></div>`+NAV.map(n=>`<button class="${n[0]===v?'on':''}" onclick="nav('${n[0]}')">${n[1]}</button>`).join('')+`<div class="sp"></div><div class="clk" id="clk"></div><button onclick="logout()">Keluar</button>`;
+function nav(v){if(LOCK.includes(v)&&!unlocked){askPw(v);return}if(!LOCK.includes(v))unlocked=false;view=v;$('#nav').innerHTML=`<div class="brand"><img class="lgi" src="${LG_L}" alt=""><div><b>${esc(db.set.name)}</b><small>Sistem kasir</small></div></div>`+NAV.map(n=>`<button class="${n[0]===v?'on':''}" onclick="nav('${n[0]}')">${n[1]}</button>`).join('')+`<div class="sp"></div><div class="clk" id="clk"></div><div class="clk">Versi 2026.12.17</div><button onclick="logout()">Keluar</button>`;
 ({kasir:vKasir,riwayat:vRiwayat,laporan:vLaporan,layanan:vLayanan,setelan:vSetelan})[v]();tick();if(v==='riwayat'||v==='laporan')refreshTx(v);else if(v==='kasir')refreshCfg()}
 const tick=()=>{const e=$('#clk');if(e)e.textContent=new Date().toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long'})};
 /* ---------- KASIR ---------- */
